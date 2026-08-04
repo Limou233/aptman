@@ -2,7 +2,9 @@
 #include <string>
 #include <vector>
 #include <algorithm>
-#include<unistd.h>
+#include <unistd.h>
+#include <map>
+#include <cstdlib>
 using namespace std;
 
 // ANSI 颜色定义
@@ -38,7 +40,77 @@ void moomoomoo() {
     cout<<"          (..)  |\\"<<endl;
     cout<<"____________|_|_|____________"<<endl;
     cout<<"...\"Have you mooed today?\"..."<<endl;
+}
 
+void printNotSupported(const std::string& hint, const std::string& workaround) {
+    cout << RED << "[没有...没有那个东西啦]" << hint << RESET << endl;
+    if (!workaround.empty()) {
+        cout << YELLOW << workaround << RESET << endl;
+    }
+    cout << CYAN << "真是杂鱼~" << RESET << endl;
+}
+
+std::string escapeArg(const std::string& arg) {
+    std::string escaped = "'";
+    for (char c : arg) {
+        if (c == '\'') escaped += "'\\''";
+        else escaped += c;
+    }
+    escaped += "'";
+    return escaped;
+}
+
+std::string buildPacmanCommand(const std::string& cmd,
+                                const std::vector<std::string>& args) {
+    static const std::map<std::string, std::string> DIRECT = {
+        {"update", "pacman -Sy"},
+        {"upgrade", "pacman -Su"},
+        {"full-upgrade", "pacman -Syu"},
+        {"clean", "pacman -Scc"},
+        {"autoclean", "pacman -Sc"},
+        {"autoremove", "pacman -Rns $(pacman -Qdtq)"},
+        {"autopurge", "pacman -Rns $(pacman -Qdtq)"},
+        {"-h", "pacman -h"},
+        {"--help", "pacman -h"},
+        {"-v", "pacman -V"},
+        {"--version", "pacman -V"},
+        {"search", "pacman -Ss"},
+        {"show", "pacman -Si"},
+        {"download", "pacman -Sw"},
+        {"purge", "pacman -Rns"},
+    };
+
+    auto it = DIRECT.find(cmd);
+    if (it != DIRECT.end()) {
+        std::string pacman = it->second;
+        for (const auto& a : args) pacman += " " + escapeArg(a);
+        return pacman;
+    }
+
+    if (cmd == "remove") {
+        bool purge = std::find(args.begin(), args.end(), "--purge") != args.end();
+        std::string pacman = "pacman -R";
+        if (purge) pacman += "ns";
+        for (const auto& a : args) {
+            if (a == "--purge") continue;
+            pacman += " " + escapeArg(a);
+        }
+        return pacman;
+    }
+
+    if (cmd == "install" || cmd == "reinstall") {
+        std::string pacman = "pacman -S";
+        for (const auto& a : args) {
+            if (a == "-y" || a == "--yes") pacman += " --noconfirm";
+            else if (a == "-d" || a == "--download-only") return "pacman -Sw";
+            else if (a == "--no-upgrade") pacman += " --needed";
+            else if (a == "--reinstall") continue;
+            else pacman += " " + escapeArg(a);
+        }
+        return pacman;
+    }
+
+    return "";
 }
 
 
@@ -69,11 +141,11 @@ full-upgrade - 通过 卸载/安装/升级 来更新系统
 edit-sources - 编辑软件源信息文件
 modernize-sources - 将 .list 文件现代化并改写为 .sources 文件
 satisfy - 使系统满足依赖关系字符串
-                                )"<<YELLOW<<"本 APT 具有超级牛力。"<<endl;
+                                 )"<<YELLOW<<"本 APT 具有超级牛力。"<<endl;
         return 1;
     }
 
-    if (geteuid()!=0) {
+    if (geteuid() != 0) {
         cerr<<RED<<"杂鱼!用root才配见我!"<<endl;
         return -1;
     }
@@ -93,71 +165,25 @@ satisfy - 使系统满足依赖关系字符串
 
     std::string cmd = argv[1];
     std::vector<std::string> args(argv + 2, argv + argc);
-    std::string pacman = "pacman ";
 
-    // 忽略 3-无对照 的命令
-    if (cmd=="changelog"){cout<<RED<<"[没有...没有那个东西啦]arch可没有什么changelog"<<endl<<YELLOW<<"变通方法:从AUR安装asp 然后使用`asp log`命令查看历史哦~"<<endl<<CYAN<<"真是杂鱼~"<<endl;return 0;}
-    else if (cmd=="source"){cout<<RED<<"[没有...没有那个东西啦]arch可没有什么source"<<endl<<CYAN<<"真是杂鱼~"<<endl;return 0;}
-    else if (cmd=="edit-sources"){cout<<RED<<"[没有...没有那个东西啦]arch可不能这样换源哦~"<<endl<<YELLOW<<"变通方法:用你*爱*的编辑器编辑`/etc/pacman.d/mirrorlist`"<<endl<<CYAN<<"要自己来哦~"<<endl;return 0;}
-    else if (cmd=="list"){cout<<RED<<"[没有...没有那个东西啦]arch可不支持列表查看"<<endl<<YELLOW<<"变通方法:从AUR安装asp 然后使用`asp list-*`命令查看列表哦~"<<endl<<CYAN<<"真是杂鱼~"<<endl;return 0;}
-    else if (cmd=="satisfy"){cout<<RED<<"[没有...没有那个东西啦]arch可没有什么satisfy"<<endl<<CYAN<<"真是杂鱼~"<<endl;return 0;}
-    else if (cmd=="--fix-broken"){cout<<RED<<"[没有...没有那个东西啦]arch安装失败了就回滚了哦~"<<endl<<CYAN<<"滚开口牙~"<<endl;return 0;}
-    else if (cmd=="--no-install-recommends"){cout<<RED<<"[没有...没有那个东西啦]arch不支持自动安装推荐依赖哦~ *依赖都是强制暗转的* 推荐依赖仅作为提示"<<endl<<CYAN<<"只能看着哦~"<<endl;return 0;}
-    else if (cmd=="-t"||cmd=="--target-release"){cout<<RED<<"[没有...没有那个东西啦]arch是滚动更新的 可不能想来就来哦~"<<endl<<CYAN<<"强制的哦~"<<endl;return 0;}
-    else if (cmd=="-a"||cmd=="--architecture"){cout<<RED<<"[不需要那种东西啦]arch自己就能处理好架构 让pacman自己来..."<<endl<<CYAN<<"享受吧"<<endl;return 0;}
+    // 3-无对照 的命令
+    if (cmd=="changelog") { printNotSupported("arch可没有什么changelog", "变通方法:从AUR安装asp 然后使用`asp log`命令查看历史哦~"); return 0; }
+    if (cmd=="source") { printNotSupported("arch可没有什么source", ""); return 0; }
+    if (cmd=="edit-sources") { printNotSupported("arch可不能这样换源哦~", "变通方法:用你*爱*的编辑器编辑`/etc/pacman.d/mirrorlist`"); return 0; }
+    if (cmd=="list") { printNotSupported("arch可不支持列表查看", "变通方法:从AUR安装asp 然后使用`asp list-*`命令查看列表哦~"); return 0; }
+    if (cmd=="satisfy") { printNotSupported("arch可没有什么satisfy", ""); return 0; }
+    if (cmd=="--fix-broken") { printNotSupported("arch安装失败了就回滚了哦~", ""); return 0; }
+    if (cmd=="--no-install-recommends") { printNotSupported("arch不支持自动安装推荐依赖哦~ *依赖都是强制暗转的* 推荐依赖仅作为提示", ""); return 0; }
+    if (cmd=="-t"||cmd=="--target-release") { printNotSupported("arch是滚动更新的 可不能想来就来哦~", ""); return 0; }
+    if (cmd=="-a"||cmd=="--architecture") { printNotSupported("arch自己就能处理好架构 让pacman自己来...", ""); return 0; }
 
-
-    // 1-直接对照 & 2-组合可对照
-    if (cmd == "update") pacman += "-Sy";
-    else if (cmd == "upgrade") pacman += "-Su";
-    else if (cmd == "full-upgrade") pacman += "-Syu";
-    else if (cmd == "clean") pacman += "-Scc";
-    else if (cmd == "autoclean") pacman += "-Sc";
-    else if (cmd == "autoremove" || cmd == "autopurge") pacman += "-Rns $(pacman -Qdtq)";
-    else if (cmd == "-h" || cmd == "--help") pacman += "-h";
-    else if (cmd == "-v" || cmd == "--version")cout<<GREEN<<"pacman fucked apt 114514 times"<<endl,pacman += "-V";
-    else if (cmd == "install" || cmd == "reinstall") {
-        pacman += "-S";
-        for (const auto& a : args) {
-            if (a == "-y" || a == "--yes") pacman += " --noconfirm";
-            else if (a == "-d" || a == "--download-only") pacman = "pacman -Sw";
-            else if (a == "--no-upgrade") pacman += " --needed";
-            else if (a == "--reinstall") continue;
-            else pacman += " " + a;
-        }
-    }
-    else if (cmd == "remove") {
-        bool purge = std::find(args.begin(), args.end(), "--purge") != args.end();
-        pacman += purge ? "-Rns" : "-R";
-        for (const auto& a : args) if (a != "--purge") pacman += " " + a;
-    }
-    else if (cmd == "purge") {
-        pacman += "-Rns";
-        for (const auto& a : args) pacman += " " + a;
-    }
-    else if (cmd == "search") {
-        pacman += "-Ss";
-        for (const auto& a : args) pacman += " " + a;
-    }
-    else if (cmd == "show") {
-        pacman += "-Si";
-        for (const auto& a : args) pacman += " " + a;
-    }
-    else if (cmd == "download") {
-        pacman += "-Sw";
-        for (const auto& a : args) pacman += " " + a;
-    }
-    else {
+    std::string pacman = buildPacmanCommand(cmd, args);
+    if (pacman.empty()) {
         std::cout << RED << "Unknown command: " << cmd << RESET << "\n";
         return 1;
     }
 
-    // 彩色输出转换结果
-    std::cout << GREEN << "Converted: " << RESET << pacman << "\n";
-    cout<<RESET<<endl;
-    // 取消注释以实际执行
-    system(pacman.c_str());
-
-    return 0;
+    std::cout << GREEN << "Converted: " << RESET << pacman << RESET << "\n";
+    return system(pacman.c_str()) ? 1 : 0;
 }
 

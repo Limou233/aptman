@@ -1,0 +1,14 @@
+# Build
+build/
+
+# IDE
+.idea/
+*.cmake
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*~
