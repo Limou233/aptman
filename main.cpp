@@ -117,6 +117,17 @@ std::string buildPacmanCommand(const std::string& cmd,
 
 
 
+bool isReadOnly(const std::string& cmd) {
+    static const std::vector<std::string> readOnlyCmds = {
+        "moo", "-h", "--help", "-v", "--version",
+        "search", "show", "download",
+        "changelog", "source", "edit-sources", "list", "satisfy",
+        "--fix-broken", "--no-install-recommends",
+        "-t", "--target-release", "-a", "--architecture"
+    };
+    return std::find(readOnlyCmds.begin(), readOnlyCmds.end(), cmd) != readOnlyCmds.end();
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         cout<<R"(
@@ -145,12 +156,13 @@ satisfy - 使系统满足依赖关系字符串
         return 1;
     }
 
-    if (geteuid() != 0) {
+    std::string cmd0 = argv[1];
+    if (geteuid() != 0 && !isReadOnly(cmd0)) {
         cerr<<RED<<"杂鱼!用root才配见我!"<<endl;
         return -1;
     }
 
-    if (string(argv[1])=="moo") {
+    if (cmd0=="moo") {
         if (argc>2&&string(argv[2])=="moo") {
             if (argc>3&&string(argv[3])=="moo") {
                 moomoomoo();
@@ -163,7 +175,7 @@ satisfy - 使系统满足依赖关系字符串
         return 0;
     }
 
-    std::string cmd = argv[1];
+    std::string cmd = cmd0;
     std::vector<std::string> args(argv + 2, argv + argc);
 
     // 3-无对照 的命令
