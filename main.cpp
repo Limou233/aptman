@@ -120,7 +120,7 @@ std::string buildPacmanCommand(const std::string& cmd,
 bool isReadOnly(const std::string& cmd) {
     static const std::vector<std::string> readOnlyCmds = {
         "moo", "-h", "--help", "-v", "--version",
-        "search", "show", "download",
+        "search", "show",
         "changelog", "source", "edit-sources", "list", "satisfy",
         "--fix-broken", "--no-install-recommends",
         "-t", "--target-release", "-a", "--architecture"
